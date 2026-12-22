@@ -624,6 +624,55 @@
 .lib-reader.is-bars .lib-reader-bar { transform: translateY(0); opacity: 1; }
 .lib-reader-body { padding-top: 6px; }
 .lib-reader[data-theme='light'] .lib-reader-bar { background: linear-gradient(180deg, rgba(251, 247, 239, 0.98), rgba(251, 247, 239, 0.9)); }
+
+/* reading progress on the spine */
+.lib-prog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(to top, rgba(232, 201, 138, 0.95), rgba(201, 162, 92, 0.75));
+  box-shadow: 0 0 8px rgba(240, 205, 140, 0.45);
+  pointer-events: none;
+  z-index: 3;
+}
+.lib-star {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1;
+  color: #f2d79a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 4;
+}
+.lib-fav-btn {
+  font: inherit;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(242, 215, 154, 0.25);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d9c7a5;
+  cursor: pointer;
+}
+.lib-fav-btn.is-on {
+  border-color: rgba(242, 215, 154, 0.7);
+  background: rgba(242, 215, 154, 0.16);
+  color: #f6e3b8;
+}
+.lib-chip-fav.is-on {
+  border-color: rgba(242, 215, 154, 0.7);
+}
+.lib-book.is-dragging {
+  opacity: 0.45;
+  transform: translateY(-6px) scale(0.97);
+}
+.lib-case.is-drop {
+  outline: 2px dashed rgba(242, 215, 154, 0.55);
+  outline-offset: -6px;
+}
 </style>
 <style>
   html, body { margin: 0; background: #17100c; min-height: 100%; }
@@ -785,7 +834,26 @@ function packRows(items, avail, gap) {
 }
 
 function sortBooks(books) {
-  return books.slice().sort((a, b) => String(a.t).localeCompare(String(b.t), 'ar'));
+  const arr = books.slice();
+  const mode = state.sort || 'title';
+  if (mode === 'added') {
+    arr.sort((a, b) => (Number(b.added) || 0) - (Number(a.added) || 0) || String(a.t).localeCompare(String(b.t), 'ar'));
+  } else if (mode === 'recent') {
+    const m = marksAll();
+    const seen = (b) => (m[b.i] && Number(m[b.i].seen)) || 0;
+    arr.sort((a, b) => seen(b) - seen(a) || String(a.t).localeCompare(String(b.t), 'ar'));
+  } else {
+    arr.sort((a, b) => String(a.t).localeCompare(String(b.t), 'ar'));
+  }
+  return arr;
+}
+
+let progressCache = null;
+function progressOf(id) {
+  if (!progressCache) progressCache = marksAll();
+  const r = progressCache[id];
+  if (!r || !Number(r.pages) || !Number(r.page)) return 0;
+  return Math.max(0, Math.min(100, Math.round((Number(r.page) / Number(r.pages)) * 100)));
 }
 
 const state = {
@@ -796,6 +864,7 @@ const state = {
   phone: false,
   flash: null,
   editing: null,
+  sort: 'title',
 };
 
 function esc(s) {
@@ -820,6 +889,8 @@ function bookHTML(book, phone, flashId) {
     (book.a ? `<span class="lib-book-author">${esc(book.a)}</span>` : '') +
     (geo.label && book.a ? `<span class="lib-paper">${esc(String(book.a).split(/\s+/)[0])}</span>` : '') +
     `<span class="lib-book-foot"></span>` +
+    (progressOf(book.i) > 0 ? `<span class="lib-prog" style="height:${progressOf(book.i)}%"></span>` : '') +
+    (book.fav ? `<span class="lib-star" aria-hidden="true">★</span>` : '') +
     `</button>`
   );
 }
@@ -868,15 +939,28 @@ function catBooks(lib, catId) {
 function visibleBooks(lib) {
   const q = norm(state.query);
   return lib.books.filter((b) => {
-    if (state.cat !== 'all' && b.c !== state.cat) return false;
+    if (state.cat === FAV_CAT.id) {
+      if (!b.fav) return false;
+    } else if (state.cat !== 'all' && b.c !== state.cat) return false;
     if (!q) return true;
     return norm(b.t).includes(q) || norm(b.a).includes(q);
   });
 }
 
+const FAV_CAT = { id: '__fav', name: 'المفضلة' };
+
 function catName(lib, id) {
+  if (id === FAV_CAT.id) return FAV_CAT.name;
   const c = lib.cats.find((x) => x.id === id);
   return c ? c.name : 'متنوع';
+}
+
+function hasFavs(lib) {
+  return lib.books.some((b) => b.fav);
+}
+
+function renderCats(lib) {
+  return hasFavs(lib) ? [FAV_CAT].concat(lib.cats) : lib.cats.slice();
 }
 
 function shellHTML() {
@@ -992,6 +1076,11 @@ function sheetHTML() {
     `<button type="button" class="lib-sheet-item" data-act="cats">إدارة التصنيفات</button>` +
     `</section>` +
     `<section class="lib-sheet-sec"><h3>النسخة الاحتياطية</h3><button type="button" class="lib-sheet-item" data-act="backup">نسخة احتياطية واستيراد</button></section>` +
+    `<section class="lib-sheet-sec"><h3>الترتيب</h3><div class="lib-seg" data-sort role="group" aria-label="ترتيب الكتب">` +
+    [['recent', 'آخر قراءة'], ['added', 'الأحدث إضافة'], ['title', 'أبجديًا']]
+      .map(([k, label]) => `<button type="button" class="lib-seg-item${(state.sort || 'title') === k ? ' is-on' : ''}" data-sort="${k}">${label}</button>`)
+      .join('') +
+    `</div></section>` +
     `<section class="lib-sheet-sec"><h3>وضع القراءة</h3><div class="lib-theme-row" data-theme-row>${themeRowHTML()}</div></section>` +
     `<section class="lib-sheet-sec"><h3>الإعدادات</h3><div class="lib-store-line" data-store-line hidden></div>` +
     `<p class="lib-sheet-note">المكتبة محفوظة في هذا المتصفح وحده. مسح بيانات الموقع يمسح الكتب والملفات، فخذ نسخة احتياطية كل فترة.</p></section>` +
@@ -1056,6 +1145,10 @@ function paintResume(root) {
 function chipsHTML(lib) {
   const all = lib.books.length;
   const parts = [`<button type="button" class="lib-chip${state.cat === 'all' ? ' is-on' : ''}" data-cat="all">كل الكتب<span class="lib-chip-n">${all}</span></button>`];
+  if (hasFavs(lib)) {
+    const nf = lib.books.filter((b) => b.fav).length;
+    parts.push(`<button type="button" class="lib-chip lib-chip-fav${state.cat === FAV_CAT.id ? ' is-on' : ''}" data-cat="${FAV_CAT.id}">★ ${FAV_CAT.name}<span class="lib-chip-n">${nf}</span></button>`);
+  }
   for (const c of lib.cats) {
     const n = catBooks(lib, c.id).length;
     parts.push(`<button type="button" class="lib-chip${state.cat === c.id ? ' is-on' : ''}" data-cat="${esc(c.id)}">${esc(c.name)}<span class="lib-chip-n">${n}</span></button>`);
@@ -1100,6 +1193,7 @@ function emptyHTML() {
 }
 
 function paint(root) {
+  progressCache = null;
   const lib = state.lib;
   const $ = (s) => root.querySelector(s);
   $('[data-meta]').textContent = countLabel(lib.books.length);
@@ -1117,9 +1211,9 @@ function paint(root) {
   } else {
     const shown = visibleBooks(lib);
     let html = '';
-    lib.cats.forEach((cat, i) => {
+    renderCats(lib).forEach((cat, i) => {
       if (state.cat !== 'all' && state.cat !== cat.id) return;
-      const books = shown.filter((b) => b.c === cat.id);
+      const books = cat.id === FAV_CAT.id ? shown.filter((b) => b.fav) : shown.filter((b) => b.c === cat.id);
       if (state.query && !books.length) return;
       const laid = layoutCase(books, state.phone, capInner);
       html += caseHTML(cat, books, laid.rows, state.flash, laid.inner, laid.inner + pad);
@@ -1219,6 +1313,7 @@ function bookFormHTML(lib, book) {
     `<label class="lib-field"><span class="lib-label">العنوان</span><input class="lib-input" name="t" value="${esc(book ? book.t : '')}" autocomplete="off" enterkeyhint="next" /></label>` +
     `<label class="lib-field"><span class="lib-label">المؤلف</span><input class="lib-input" name="a" value="${esc(book ? book.a : '')}" autocomplete="off" /></label>` +
     `<div class="lib-field"><span class="lib-label">التصنيف</span><div class="lib-seg" data-seg>${cats}</div></div>` +
+    `<div class="lib-field"><span class="lib-label">المفضلة</span><button type="button" class="lib-fav-btn${book && book.fav ? ' is-on' : ''}" data-fav-toggle aria-pressed="${book && book.fav ? 'true' : 'false'}">★ ${FAV_CAT.name}</button></div>` +
     `<label class="lib-field"><span class="lib-label">ملاحظة</span><textarea class="lib-input lib-textarea" name="n" rows="2">${esc(book ? book.n : '')}</textarea></label>` +
     photoFieldHTML(book) +
     fileFieldHTML(book) +
@@ -1322,6 +1417,12 @@ function openBookForm(root, book) {
       if (note) note.textContent = 'ستُزال الصورة عند الحفظ.';
       return;
     }
+    const favBtn = e.target.closest('[data-fav-toggle]');
+    if (favBtn) {
+      favBtn.classList.toggle('is-on');
+      favBtn.setAttribute('aria-pressed', favBtn.classList.contains('is-on') ? 'true' : 'false');
+      return;
+    }
     const sw = e.target.closest('.lib-swatch');
     if (sw) {
       dlg.querySelectorAll('.lib-swatch').forEach((b) => {
@@ -1355,13 +1456,14 @@ function saveBook(root, book, dlg) {
     return;
   }
   const ph = dlg._photo !== undefined ? dlg._photo : book && book.ph ? book.ph : '';
+  const fav = !!dlg.querySelector('[data-fav-toggle].is-on');
   const id = book ? book.i : uid();
   const pendingFile = dlg._file;
   let target = book;
   if (book) {
-    Object.assign(book, { t: title, a: author, n: note, c: cat, k, ph: ph || undefined });
+    Object.assign(book, { t: title, a: author, n: note, c: cat, k, ph: ph || undefined, fav: fav || undefined });
   } else {
-    target = { i: id, t: title, a: author, n: note, c: cat, k, ph: ph || undefined, added: Date.now() };
+    target = { i: id, t: title, a: author, n: note, c: cat, k, ph: ph || undefined, fav: fav || undefined, added: Date.now() };
     state.lib.books.push(target);
     state.flash = target.i;
   }
@@ -1775,6 +1877,76 @@ function bind(root) {
     pressTimer = null;
     pressTarget = null;
   };
+  let dragEl = null;
+  let dragId = null;
+  let dragMoved = false;
+  let dragX = 0;
+  let dragY = 0;
+  let dragCase = null;
+  const clearDrag = () => {
+    if (dragEl) dragEl.classList.remove('is-dragging');
+    if (dragCase) dragCase.classList.remove('is-drop');
+    dragEl = null;
+    dragId = null;
+    dragMoved = false;
+    dragCase = null;
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('[data-book]');
+    if (!el || e.button > 0) return;
+    dragEl = el;
+    dragId = el.getAttribute('data-book');
+    dragMoved = false;
+    dragX = e.clientX;
+    dragY = e.clientY;
+    dragCase = null;
+  });
+  root.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!dragEl) return;
+      if (!dragMoved) {
+        if (Math.abs(e.clientX - dragX) + Math.abs(e.clientY - dragY) < 18) return;
+        dragMoved = true;
+        suppress = true;
+        clearPress();
+        dragEl.classList.add('is-dragging');
+      }
+      e.preventDefault();
+      const over = document.elementFromPoint(e.clientX, e.clientY);
+      const cse = over && over.closest ? over.closest('[data-case]') : null;
+      if (cse !== dragCase) {
+        if (dragCase) dragCase.classList.remove('is-drop');
+        dragCase = cse;
+        if (dragCase) dragCase.classList.add('is-drop');
+      }
+    },
+    { passive: false }
+  );
+  const endDrag = (e) => {
+    if (!dragEl) return;
+    const moved = dragMoved;
+    const id = dragId;
+    const targetCase = dragCase;
+    clearDrag();
+    if (!moved || !id) return;
+    const catId = targetCase ? targetCase.getAttribute('data-case') : null;
+    const found = state.lib.books.find((b) => b.i === id);
+    if (!found || !catId || catId === FAV_CAT.id || found.c === catId) {
+      paint(root);
+      return;
+    }
+    found.c = catId;
+    state.lib.dirty = (state.lib.dirty || 0) + 1;
+    state.flash = found.i;
+    void persist(root);
+    paint(root);
+    const node = root.querySelector(`[data-book="${found.i}"]`);
+    if (node && node.scrollIntoView) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(() => { state.flash = null; const n2 = root.querySelector('.lib-new'); if (n2) n2.classList.remove('lib-new'); }, 2200);
+  };
+  root.addEventListener('pointerup', endDrag);
+  root.addEventListener('pointercancel', () => clearDrag());
   root.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('[data-book]');
     if (!el || !(state.store && state.store.files)) return;
@@ -1857,6 +2029,15 @@ function bind(root) {
       paint(root);
       return;
     }
+    const sortBtn = e.target.closest('[data-sort]');
+    if (sortBtn) {
+      state.sort = sortBtn.getAttribute('data-sort') || 'title';
+      try { localStorage.setItem('lib.v1.sort', state.sort); } catch (e) {}
+      const grp = sortBtn.parentNode;
+      if (grp) grp.querySelectorAll('[data-sort]').forEach((b) => b.classList.toggle('is-on', b === sortBtn));
+      paint(root);
+      return;
+    }
     const themeBtn = e.target.closest('[data-theme]');
     if (themeBtn) {
       writeTheme(themeBtn.getAttribute('data-theme'));
@@ -1904,6 +2085,10 @@ function pruneFiles(root) {
 }
 
 function mountApp(root, store) {
+  try {
+    const savedSort = localStorage.getItem('lib.v1.sort');
+    if (savedSort) state.sort = savedSort;
+  } catch (e) {}
   state.store = store;
   state.lib = emptyLib();
   root.classList.add('lib-root');
@@ -2165,6 +2350,8 @@ function openReader(root, book) {
       let zoom = 1;
       let rendered = new Set();
       let recMarks = marksFor(book.i);
+      recMarks.seen = Date.now();
+      if (doc && doc.numPages) recMarks.pages = doc.numPages;
       let current = recMarks.page || 1;
       let restoreTo = recMarks.page > 1 ? recMarks.page : 0;
       let saveTimer = 0;
@@ -2318,6 +2505,8 @@ function openReader(root, book) {
           marksPage.textContent = String(current);
         }
         recMarks.page = cur;
+        recMarks.pages = doc.numPages;
+        recMarks.seen = Date.now();
         persistMarks();
       };
       scroller.addEventListener('scroll', () => window.requestAnimationFrame(countNow), { passive: true });
