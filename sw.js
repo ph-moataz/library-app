@@ -1,5 +1,5 @@
-const CACHE = 'library-v21';
-const ASSETS = ['./', './index.html', './app18.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'library-v27';
+const ASSETS = ['./', './index.html', './app24.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
