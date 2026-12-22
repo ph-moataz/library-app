@@ -3,12 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="cache-control" content="no-store">
 <title>مكتبة معتز</title>
-<meta http-equiv="refresh" content="0; url=app17.html">
 <style>html,body{margin:0;height:100%;background:#1b1310;color:#e8dcc4;font-family:system-ui,sans-serif}body{display:flex;align-items:center;justify-content:center}a{color:#f2d79a}</style>
 </head>
 <body>
-<p><a href="app17.html">افتح المكتبة</a></p>
-<script>location.replace('app17.html');</script>
+<p><a id="go" href="app18.html">افتح المكتبة</a></p>
+<script>
+/* Ask which build is current before opening anything: a cached copy of this page then
+   still lands on the newest file instead of an old one. */
+(function () {
+  var fallback = 'app18.html';
+  fetch('./build.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) { location.replace('./' + ((j && j.app) || fallback) + '?b=' + Date.now()); })
+    .catch(function () { location.replace('./' + fallback); });
+  setTimeout(function () { location.replace('./' + fallback); }, 2500);
+})();
+</script>
 </body>
 </html>
