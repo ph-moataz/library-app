@@ -1,5 +1,5 @@
-const CACHE = 'library-v20';
-const ASSETS = ['./', './index.html', './app17.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'library-v21';
+const ASSETS = ['./', './index.html', './app18.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -13,6 +13,10 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   const doc = e.request.mode === 'navigate' || /\.html$/.test(url.pathname);
+  if (url.pathname.indexOf('build.json') >= 0) {
+    e.respondWith(fetch(e.request, { cache: 'no-store' }).catch(() => caches.match(e.request)));
+    return;
+  }
   if (doc) {
     e.respondWith(
       fetch(e.request).then((res) => {
