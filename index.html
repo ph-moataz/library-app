@@ -8,12 +8,12 @@
 <style>html,body{margin:0;height:100%;background:#1b1310;color:#e8dcc4;font-family:system-ui,sans-serif}body{display:flex;align-items:center;justify-content:center}a{color:#f2d79a}</style>
 </head>
 <body>
-<p><a id="go" href="app27.html">افتح المكتبة</a></p>
+<p><a id="go" href="app30.html">افتح المكتبة</a></p>
 <script>
 /* Ask which build is current before opening anything: a cached copy of this page then
    still lands on the newest file instead of an old one. */
 (function () {
-  var fallback = 'app27.html';
+  var fallback = 'app30.html';
   fetch('./build.json?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (j) { location.replace('./' + ((j && j.app) || fallback) + '?b=' + Date.now()); })
