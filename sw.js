@@ -1,10 +1,13 @@
-const CACHE = 'library-v36';
+const CACHE = 'library-v37';
 const ASSETS = ['./', './index.html', './app41.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  /* المكتبة والدفتر ساكنين على نفس الأصل (ph-moataz.github.io)، وكان كل واحد فيهم
+     بيمسح كاش التاني أول ما يحدّث. بقى كل واحد بيمسح كاشه هو بس: library-* هنا،
+     notebook-* في الدفتر. */
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.indexOf('library-') === 0 && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('message', (e) => {
   if (e.data === 'skip-waiting') self.skipWaiting();
